@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["id.ac.uika.soundwave.audiostate.SwAudioStateModule"]
+  }
+}

@@ -1,7 +1,7 @@
 /** Halaman TV: Pilihan (YouTube Live resmi & saluran admin), Indonesia, Dunia, Favorit, Link M3U pengguna. */
 import { h, icon, I, toast, debounce , clearable } from '../ui.js';
 import { get, put, del } from '../api.js';
-import { openTv, logoEl, playableStreams, tvRefreshFav, catName } from '../tv-player.js';
+import { openTv, logoEl, playableStreams, tvRefreshFav, catName, setRelay } from '../tv-player.js';
 
 const UI_KEY = 'sw-tv-ui';
 const TABS = [['pilihan', 'Pilihan'], ['id', 'Indonesia'], ['dunia', 'Dunia'], ['favorit', 'Favorit'], ['m3u', 'Link saya']];
@@ -26,7 +26,7 @@ export function renderTv(view) {
   async function loadMeta() {
     if (cache.meta || metaBusy) return;
     metaBusy = true; drawFilters();
-    try { cache.meta = await get('/api/tv/meta', timeout()); } catch { /* coba lagi lewat tombol */ }
+    try { cache.meta = await get('/api/tv/meta', timeout()); setRelay(cache.meta.relay); } catch { /* coba lagi lewat tombol */ }
     metaBusy = false;
     if (alive) drawFilters();
   }
@@ -229,7 +229,7 @@ export function renderTv(view) {
     h('div.search.radio-search', {}, h('div.search-box', {}, icon(['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'm20 20-3.5-3.5'], 'search-ico'), clearable(input))),
     tabs, filters, head, grid, more, foot);
 
-  foot.textContent = `Siaran gratis dari daftar publik iptv-org, siaran langsung resmi di YouTube, dan saluran pilihan admin. Ketersediaan bergantung pada penyiar; sebagian dibatasi wilayah atau tidak siaran 24 jam.${secure ? ' Saluran bertanda “http” hanya bisa diputar di aplikasi HP.' : ''}`;
+  foot.textContent = `Siaran gratis dari daftar publik iptv-org, siaran langsung resmi di YouTube, dan saluran pilihan admin. Ketersediaan bergantung pada penyiar; sebagian dibatasi wilayah atau tidak siaran 24 jam.${secure ? ' Saluran yang siarannya http diteruskan lewat server SoundWave agar bisa diputar di halaman https; yang bertanda “http” hanya bisa diputar di aplikasi HP.' : ''}`;
 
   // Data pendukung (negara/kategori, link M3U, favorit) dimuat paralel; daftar saluran tidak menunggu semuanya
   const init = async () => {

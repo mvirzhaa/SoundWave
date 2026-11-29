@@ -6,6 +6,24 @@ folder Google Drive, dan riwayat putar tersinkron lewat server SoundWave.
 Expo SDK 58 · Expo Router · expo-audio (antrean native, latar belakang, layar kunci) · expo-speech-recognition ·
 expo-speech · expo-file-system · react-native-webview.
 
+## Alamat server dipatenkan
+Aplikasi langsung memakai `https://vr.ti.fts.uika-bogor.ac.id/soundwave` (`EXPO_PUBLIC_API_URL` di `eas.json`/`.env`,
+bawaan di `src/lib/api.ts`) — pengguna tidak ditanya dan kolom server tidak tampil di layar Masuk. **Admin** dapat
+menggantinya: tekan lama logo SoundWave di layar Masuk → isi alamat (atau "Pakai alamat bawaan"). Alamat lama yang
+pernah disimpan versi sebelumnya diabaikan satu kali agar semua HP pindah ke alamat bawaan. Sub-jalur (`/soundwave`)
+didukung: semua permintaan memakai `alamat-server + /api/...`.
+
+## v17 — lanjut otomatis setelah audio aplikasi lain & pratinjau widget
+
+- **Musik lanjut sendiri setelah Instagram/Facebook/YouTube selesai.** Android mengirim "kehilangan fokus audio permanen"
+  saat aplikasi lain memutar video; expo-audio lalu hanya menjeda dan tidak pernah melanjutkan. Kini `player.tsx`
+  mengenali jeda yang bukan dari pengguna, memantau lewat modul native kecil `modules/sw-audio-state`
+  (`AudioManager.isMusicActive`), dan memanggil `play()` setelah audio aplikasi lain berhenti ±3 detik (maks. 15 menit).
+  Jeda dari tombol/notifikasi/layar kunci tidak ikut dilanjutkan. **Perlu build APK baru** (modul native).
+- **Widget**: ditambah gambar pratinjau di daftar widget Android. Widget hanya ada di APK v1.3.0 ke atas (build ulang
+  dengan `eas build -p android --profile preview`, lalu pasang di atas aplikasi lama). Cara memasang: tekan lama layar
+  utama → *Widget* → *SoundWave* → seret *Kontrol* atau *Daftar Lagu*.
+
 ## Fitur
 
 - **Masuk / Daftar** ke server SoundWave (alamat server bisa diubah di layar Masuk).
@@ -67,7 +85,7 @@ Pengenal suara & audio latar belakang memakai modul native, jadi **tidak bisa di
 ```powershell
 cd soundwave-mobile
 npm install
-copy .env.example .env        # isi EXPO_PUBLIC_API_URL=http://IP-LAPTOP:3000
+copy .env.example .env        # bawaan sudah https://vr.ti.fts.uika-bogor.ac.id/soundwave; untuk development lokal isi http://IP-LAPTOP:3000
 
 # Android (HP tersambung USB, atau emulator) — butuh Android Studio:
 npx expo run:android

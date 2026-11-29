@@ -10,14 +10,15 @@
 <body>
   <main class="card">
     <img class="logo" src="../assets/icon.png" alt="">
-    <h1>Selamat datang di SoundWave</h1>
-    <p>Masukkan alamat server SoundWave Anda. Semua fitur sama seperti versi web: pustaka, playlist, radio, TV, Quran, dan unduhan.</p>
+    <h1>Alamat server SoundWave</h1>
+    <p>Pengaturan untuk admin. Pengguna biasa tidak perlu mengubah apa pun: alamat server sudah diatur otomatis.</p>
     <form id="f" novalidate>
       <label for="server">Alamat server</label>
-      <input id="server" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:3000" autofocus>
-      <div class="hint">Contoh: <code>http://192.168.1.10:3000</code> atau <code>https://musik.kampus.ac.id</code>. Alamat yang sama dengan yang Anda buka di browser.</div>
+      <input id="server" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="musik.kampus.ac.id" autofocus>
+      <div class="hint">Contoh: <code>musik.kampus.ac.id</code>, <code>https://musik.kampus.ac.id</code> atau <code>http://192.168.1.10:3000</code>. Alamat yang sama dengan yang Anda buka di browser; bila awalan http/https tidak diketik, https dicoba lebih dulu.</div>
       <div class="err" id="err" role="alert"></div>
       <div class="row">
+        <button type="button" id="def" hidden>Pakai alamat bawaan</button>
         <button type="button" id="back" hidden>Batal</button>
         <button type="submit" class="primary" id="go">Hubungkan</button>
       </div>

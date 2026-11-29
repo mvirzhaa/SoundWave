@@ -1,7 +1,7 @@
 {
   "name": "soundwave-desktop",
   "productName": "SoundWave",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "SoundWave untuk Windows — pemutar musik, radio, TV, Quran, dan unduhan MP3/MP4 dengan fitur yang sama seperti versi web.",
   "main": "main.js",
   "author": "UIKA Bogor",
@@ -21,11 +21,34 @@
     "appId": "id.ac.uika.soundwave.desktop",
     "productName": "SoundWave",
     "copyright": "SoundWave",
-    "directories": { "buildResources": "build", "output": "dist" },
-    "files": ["main.js", "preload.js", "defaults.json", "src/**/*", "assets/**/*", "package.json"],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "defaults.json",
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
     "win": {
       "icon": "build/icon.ico",
-      "target": [{ "target": "nsis", "arch": ["x64"] }, { "target": "portable", "arch": ["x64"] }]
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -34,10 +57,20 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "SoundWave",
-      "installerLanguages": ["id_ID"],
+      "installerLanguages": [
+        "id_ID"
+      ],
       "language": "1057",
       "artifactName": "SoundWave-Setup-${version}.${ext}"
     },
-    "portable": { "artifactName": "SoundWave-Portable-${version}.${ext}" }
+    "portable": {
+      "artifactName": "SoundWave-Portable-${version}.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "defaults.json",
+        "to": "defaults.json"
+      }
+    ]
   }
 }

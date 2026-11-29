@@ -33,8 +33,17 @@ function loadHls() {
 const nativeHls = () => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '';
 const isHlsUrl = (u) => /\.m3u8(\?|$)|\/hls\/|m3u8/i.test(u);
 
-/** Saluran → stream yang mungkin diputar di halaman ini (http diblokir browser di halaman https). */
-export const playableStreams = (it) => (it.streams || []).filter((s) => !(secure && /^http:/i.test(s.u)));
+/**
+ * Saluran → stream yang bisa diputar di halaman ini. Browser memblokir http:// di halaman https (mixed content),
+ * jadi stream http diteruskan lewat relay server (/api/tv/relay) — daftar putar HLS-nya ditulis ulang di server.
+ * Relay dimatikan admin (TV_RELAY=0) → stream http disembunyikan seperti dulu.
+ */
+let relayOn = true;
+export const setRelay = (v) => { relayOn = v !== false; };
+const viaRelay = (s) => secure && /^http:/i.test(s.u);
+export const playableStreams = (it) => (it.streams || [])
+  .filter((s) => relayOn || !viaRelay(s))
+  .map((s) => (viaRelay(s) ? { ...s, orig: s.u, u: apiUrl(`/api/tv/relay?u=${encodeURIComponent(s.u)}`) } : s));
 
 let ui = null; // elemen overlay yang sedang terbuka
 let ctx = null; // { list, index, opts }
@@ -79,7 +88,7 @@ async function playStreams(it, my) {
   const streams = playableStreams(it);
   if (!streams.length) {
     return failed(it.streams?.length
-      ? 'Saluran ini hanya tersedia lewat http, yang diblokir browser di halaman https. Buka lewat aplikasi HP SoundWave.'
+      ? 'Saluran ini hanya tersedia lewat http, yang diblokir browser di halaman https, dan relay di server dimatikan. Buka lewat aplikasi HP SoundWave.'
       : 'Saluran ini tidak punya alamat siaran.', it);
   }
   const v = ui.video;
@@ -105,7 +114,7 @@ async function playStreams(it, my) {
     status(streams.length > 1 && i > 0 ? `Mencoba sumber cadangan ${i + 1}/${streams.length}…` : 'Menyambungkan…');
     timer = setTimeout(() => tryNext('timeout'), STREAM_TIMEOUT);
     try {
-      if (isHlsUrl(s.u) && !nativeHls()) {
+      if (isHlsUrl(s.orig || s.u) && !nativeHls()) {
         const Hls = await loadHls();
         if (my !== seq) return;
         if (!Hls.isSupported()) throw new Error('Browser ini tidak mendukung siaran HLS.');

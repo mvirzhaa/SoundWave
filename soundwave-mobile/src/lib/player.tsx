@@ -11,6 +11,7 @@ import { offlineUri } from './offline';
 import { useLibrary } from './library';
 import type { Track } from './types';
 import { T } from './i18n';
+import { isOtherAudioActive } from '../../modules/sw-audio-state';
 
 type Repeat = 'off' | 'all' | 'one';
 
@@ -67,6 +68,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const indexRef = useRef(-1);
   const lastRecorded = useRef<string | null>(null);
   const lockActive = useRef(false);
+  // Interupsi audio (Instagram/Facebook/YouTube memutar suara): musik dilanjutkan otomatis begitu audio lain selesai
+  const wasPlaying = useRef(false);
+  const userPausedAt = useRef(0);
+  const interrupt = useRef<{ stop: () => void } | null>(null);
   // Radio: antrean native hanya berisi 1 stasiun (berpindah stasiun jadi instan); daftar stasiun disimpan di sini
   const radioList = useRef<Track[]>([]);
   const radioWatch = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -112,10 +117,55 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const errored = useRef(false);
   const failStreak = useRef(0);
 
+  const cancelInterrupt = () => { interrupt.current?.stop(); interrupt.current = null; };
+  /** Dipanggil setiap pengguna sendiri menjeda / mengganti lagu: batalkan pemulihan otomatis. */
+  const userAction = (paused = false) => { cancelInterrupt(); if (paused) userPausedAt.current = Date.now(); };
+
+  /**
+   * Pemutar berhenti sendiri (bukan karena pengguna). Bila penyebabnya aplikasi lain yang memutar audio,
+   * pantau; begitu audio itu berhenti ±3 detik, lanjutkan musik. Jeda dari notifikasi/layar kunci tidak ikut
+   * dilanjutkan karena saat itu tidak ada audio lain yang aktif.
+   */
+  const watchInterruption = (p: AudioPlaylist) => {
+    if (interrupt.current) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let confirmed = false;
+    let quiet = 0;
+    const t0 = Date.now();
+    const handle = { stop: () => { stopped = true; if (timer) clearTimeout(timer); if (interrupt.current === handle) interrupt.current = null; } };
+    interrupt.current = handle;
+    const step = async () => {
+      if (stopped) return;
+      const age = Date.now() - t0;
+      if (pl.current !== p || age > 15 * 60 * 1000) return handle.stop();
+      let playingNow = false;
+      try { playingNow = !!p.playing; } catch { return handle.stop(); }
+      if (playingNow) return handle.stop(); // sudah berbunyi lagi
+      const other = await isOtherAudioActive();
+      if (stopped) return;
+      if (other === null) return handle.stop(); // APK lama / tidak bisa diketahui
+      if (!confirmed) {
+        if (other) confirmed = true;
+        else if (age > 3500) return handle.stop(); // tidak ada audio lain → jeda manual (mis. dari notifikasi)
+      } else if (other) {
+        quiet = 0;
+      } else if (++quiet >= 2) {
+        handle.stop();
+        try { if (pl.current === p && !p.playing && queueRef.current.length) { p.play(); setPlaying(true); } } catch { /* pemutar sedang dilepas */ }
+        return;
+      }
+      timer = setTimeout(step, confirmed ? 1500 : 400);
+    };
+    timer = setTimeout(step, 300);
+  };
+
   const attach = (p: AudioPlaylist) => {
     const s1 = p.addListener('playlistStatusUpdate', (st) => {
       if (pl.current !== p) return;
       if ((st as any).error && !errored.current) { errored.current = true; setTimeout(() => handleErrorRef.current(), 0); return; }
+      if (wasPlaying.current && !st.playing && !st.isBuffering && Date.now() - userPausedAt.current > 2500) watchInterruption(p);
+      wasPlaying.current = !!st.playing;
       if (AppState.currentState !== 'active') { // latar belakang: cukup lacak lagu aktif (layar kunci)
         if (st.currentIndex !== indexRef.current && st.currentIndex >= 0) onTrack(st.currentIndex);
         return;
@@ -132,6 +182,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   /** Lepas pemutar lama dengan aman lalu buat yang baru. */
   const fresh = (): AudioPlaylist => {
+    cancelInterrupt();
+    wasPlaying.current = false;
     const old = pl.current;
     if (old) {
       detachRef.current?.();
@@ -178,6 +230,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const s3 = AppState.addEventListener('change', (st) => { if (st === 'active') { tick(); startPoll(); } else stopPoll(); });
     return () => {
       stopPoll();
+      cancelInterrupt();
       s3.remove();
       if (radioWatch.current) clearTimeout(radioWatch.current);
       detachRef.current?.();
@@ -352,23 +405,25 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     const p = pl.current;
     if (!p || !queueRef.current.length) return;
     if (recover(indexRef.current)) return;
-    if (p.playing) { p.pause(); setPlaying(false); } else { p.play(); setPlaying(true); }
+    if (p.playing) { userAction(true); p.pause(); setPlaying(false); } else { userAction(); p.play(); setPlaying(true); }
   };
-  const pause = () => { pl.current?.pause(); setPlaying(false); };
-  const resume = () => { if (queueRef.current.length) { if (recover(indexRef.current)) return; pl.current?.play(); setPlaying(true); } };
+  const pause = () => { userAction(true); pl.current?.pause(); setPlaying(false); };
+  const resume = () => { userAction(); if (queueRef.current.length) { if (recover(indexRef.current)) return; pl.current?.play(); setPlaying(true); } };
   const next = () => {
+    userAction();
     if (radioStep(1)) return;
     if (recover(indexRef.current + 1 < queueRef.current.length ? indexRef.current + 1 : 0)) return;
     pl.current?.next();
   };
   const prev = () => {
+    userAction();
     if (radioStep(-1)) return;
     if (recover(indexRef.current - 1)) return;
     const p = pl.current; if (!p) return;
     if (p.currentTime > 3 || indexRef.current === 0) p.seekTo(0); else p.previous();
   };
   const seek = (sec: number) => { pl.current?.seekTo(Math.max(0, sec)); setPosition(sec); };
-  const jumpTo = (i: number) => { if (recover(i)) return; pl.current?.skipTo(i); pl.current?.play(); };
+  const jumpTo = (i: number) => { userAction(); if (recover(i)) return; pl.current?.skipTo(i); pl.current?.play(); };
 
   const removeAt = (i: number) => {
     if (i === indexRef.current) return;

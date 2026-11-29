@@ -8,7 +8,7 @@
  *  - tombol Sebelumnya / Putar-Jeda / Berikutnya di thumbnail taskbar,
  *  - jalankan saat Windows menyala (opsional), satu jendela saja (instance tunggal).
  */
-const { app, BrowserWindow, Menu, Tray, shell, ipcMain, nativeImage, session, Notification, dialog } = require('electron');
+const { app, BrowserWindow, Menu, Tray, shell, ipcMain, nativeImage, session, Notification, dialog, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -20,41 +20,123 @@ const START_HIDDEN = process.argv.includes('--hidden');
 // Samarkan "Electron/x" dari User-Agent: situs (mis. login Google) memperlakukannya seperti Chrome biasa
 app.userAgentFallback = app.userAgentFallback.replace(/\s*(Electron|soundwave-desktop|SoundWave)\/\S+/gi, '');
 
-/* ---------------- Pengaturan ---------------- */
+/* ---------------- Pengaturan ----------------
+ * Alamat server TIDAK ditanyakan ke pengguna: dipatenkan lewat defaults.json yang ikut terpasang di folder
+ * "resources" (bisa diedit admin tanpa membuat ulang aplikasi). Urutan: --server=… > SOUNDWAVE_SERVER > alamat yang
+ * diubah admin lewat menu (Berkas → Ganti alamat server) > resources\defaults.json > bawaan di dalam aplikasi.
+ * Hanya alamat hasil ubahan manual yang disimpan di config.json (serverCustom); alamat bawaan tidak disalin ke sana,
+ * sehingga bila admin mengganti defaults.json semua komputer ikut pindah. */
 const cfgPath = () => path.join(app.getPath('userData'), 'config.json');
-let cfg = { server: '', tray: true, bounds: null, maximized: false, hintShown: false };
+const arg = (name) => { const a = process.argv.find((x) => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : ''; };
+let cfg = { server: '', serverCustom: '', tray: true, bounds: null, maximized: false, hintShown: false };
+function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return {}; } }
+function loadDefaults() {
+  // Terpasang: <folder aplikasi>\resources\defaults.json (editable); mentah: defaults.json di folder proyek
+  const external = readJson(path.join(process.resourcesPath || '', 'defaults.json'));
+  const bundled = readJson(path.join(ROOT, 'defaults.json'));
+  return { ...bundled, ...(app.isPackaged ? external : {}) };
+}
 function loadCfg() {
-  let defaults = {};
-  try { defaults = JSON.parse(fs.readFileSync(path.join(ROOT, 'defaults.json'), 'utf8')); } catch { /* tanpa default */ }
-  try { cfg = { ...cfg, ...defaults, ...JSON.parse(fs.readFileSync(cfgPath(), 'utf8')) }; } catch { cfg = { ...cfg, ...defaults }; }
+  const defaults = loadDefaults();
+  const user = readJson(cfgPath());
+  delete user.server; // dulu (v1.0.0) alamat ikut tersimpan; kini dihitung ulang di bawah
+  cfg = { ...cfg, ...user };
+  cfg.defaultServer = normalizeBase(defaults.server) || '';
+  cfg.server = normalizeBase(arg('server')) || normalizeBase(process.env.SOUNDWAVE_SERVER) || normalizeBase(cfg.serverCustom) || cfg.defaultServer;
 }
 function saveCfg(patch = {}) {
   cfg = { ...cfg, ...patch };
-  try { fs.mkdirSync(path.dirname(cfgPath()), { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(cfg, null, 2)); } catch { /* abaikan */ }
+  const { server, defaultServer, ...persist } = cfg; // alamat bawaan tidak disimpan
+  try { fs.mkdirSync(path.dirname(cfgPath()), { recursive: true }); fs.writeFileSync(cfgPath(), JSON.stringify(persist, null, 2)); } catch { /* abaikan */ }
 }
 
-/** "192.168.1.10:3000" / "https://musik.kampus.ac.id/x" → origin tanpa garis miring di akhir; null bila tidak valid. */
-function normalizeServer(input) {
-  let v = String(input || '').trim();
+/** "https://host/jalur/" → "https://host/jalur" (jalur sub-direktori dipertahankan); null bila tidak valid. */
+function normalizeBase(input) {
+  const v = String(input || '').trim();
   if (!v) return null;
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = `http://${v}`;
   try {
-    const u = new URL(v);
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(v) ? v : `https://${v}`);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    return u.origin;
+    return (u.origin + u.pathname).replace(/\/+$/, '');
   } catch { return null; }
 }
 
-async function checkServer(origin) {
-  try {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 8000);
-    const r = await fetch(`${origin}/api/ping`, { signal: ctl.signal, cache: 'no-store' });
-    clearTimeout(timer);
-    return r.ok ? { ok: true } : { ok: false, error: `Server menjawab dengan kode ${r.status}. Pastikan alamatnya benar dan itu server SoundWave.` };
-  } catch (e) {
-    return { ok: false, error: e && e.name === 'AbortError' ? 'Server tidak menjawab (batas waktu 8 detik).' : 'Tidak dapat terhubung ke server. Periksa alamat dan koneksi internet/jaringan.' };
+/* ---------------- Log (untuk mencari penyebab bila ada masalah) ---------------- */
+const logPath = () => path.join(app.getPath('userData'), 'soundwave-desktop.log');
+function log(...a) {
+  const line = `${new Date().toISOString()} ${a.map((x) => (x instanceof Error ? x.stack || x.message : typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`;
+  if (process.env.SW_DEBUG) process.stdout.write(line);
+  try { fs.mkdirSync(path.dirname(logPath()), { recursive: true }); fs.appendFileSync(logPath(), line); } catch { /* abaikan */ }
+}
+process.on('uncaughtException', (e) => log('uncaughtException', e));
+process.on('unhandledRejection', (e) => log('unhandledRejection', e instanceof Error ? e : String(e)));
+
+/** "musik.kampus.ac.id" / "192.168.1.10:3000" / "https://x/y" → daftar alamat (origin) yang dicoba berurutan.
+ *  Tanpa awalan http(s) → https dicoba lebih dulu (kebanyakan server publik hanya melayani https), lalu http. */
+function candidates(input) {
+  const v = String(input || '').trim();
+  if (!v) return [];
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(v);
+  const list = hasScheme ? [v] : [`https://${v}`, `http://${v}`];
+  const out = [];
+  for (const x of list) {
+    const b = normalizeBase(x);
+    if (b && !out.includes(b)) out.push(b);
   }
+  return out;
+}
+
+/** Kode galat jaringan Chromium → kalimat yang bisa dipahami. */
+function explainNetError(raw) {
+  const m = String(raw || '');
+  const code = (m.match(/ERR_[A-Z0-9_]+/) || [''])[0];
+  const map = [
+    [/CERT_|SSL_VERSION|SSL_PROTOCOL/, code === 'ERR_SSL_PROTOCOL_ERROR' ? 'Server tidak melayani HTTPS di alamat/port ini (coba awali dengan http://).' : 'Sertifikat HTTPS server tidak dipercaya atau sudah kedaluwarsa. Gunakan sertifikat yang valid, atau http:// di jaringan lokal.'],
+    [/NAME_NOT_RESOLVED/, 'Nama server tidak ditemukan (DNS). Periksa penulisan alamat dan koneksi internet.'],
+    [/CONNECTION_REFUSED/, 'Koneksi ditolak: server mati atau nomor port salah.'],
+    [/TIMED_OUT|ABORT/, 'Server tidak menjawab (waktu habis).'],
+    [/PROXY|TUNNEL/, 'Koneksi lewat proxy gagal. Periksa pengaturan proxy Windows.'],
+    [/INTERNET_DISCONNECTED|NETWORK_CHANGED|ADDRESS_UNREACHABLE/, 'Tidak ada koneksi internet/jaringan.'],
+  ];
+  const hit = map.find(([re]) => re.test(m));
+  return `${hit ? hit[1] : 'Tidak dapat terhubung ke server.'}${code ? ` (${code})` : ''}`;
+}
+
+/**
+ * Cek server memakai jaringan Chromium (net.fetch): ikut proxy sistem, penyimpanan sertifikat Windows, dan memakai
+ * User-Agent browser. fetch bawaan Node TIDAK melakukan itu — di server di balik Cloudflare/WAF permintaannya
+ * ditolak 403 walaupun halaman web terbuka normal di browser. Mengembalikan origin akhir (setelah redirect http→https).
+ */
+async function checkServer(origin) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 9000);
+  try {
+    const r = await net.fetch(`${origin}/api/ping`, { signal: ctl.signal, cache: 'no-store', redirect: 'follow' });
+    const final = (() => { try { return new URL(r.url || origin).href.replace(/\/api\/ping.*$/, '').replace(/\/+$/, ''); } catch { return origin; } })();
+    let body = null;
+    if (r.ok) { try { body = await r.json(); } catch { /* bukan JSON */ } }
+    log('checkServer', origin, '->', r.status, final, body && body.ok ? 'ok' : '');
+    if (r.ok && body && body.ok) return { ok: true, origin: final };
+    if (r.ok) return { ok: false, origin: final, error: 'Alamat ini menjawab tetapi bukan server SoundWave (/api/ping tidak dikenali). Periksa alamatnya.' };
+    return { ok: false, origin: final, status: r.status, error: `Server menjawab dengan kode ${r.status}. ${r.status === 403 ? 'Firewall/WAF server menolak permintaan ini. ' : ''}Pastikan alamatnya benar dan itu server SoundWave.` };
+  } catch (e) {
+    log('checkServer', origin, 'gagal', String((e && e.message) || e));
+    return { ok: false, error: e && e.name === 'AbortError' ? 'Server tidak menjawab (waktu habis).' : explainNetError(e && e.message) };
+  } finally { clearTimeout(timer); }
+}
+
+/** Coba tiap kandidat alamat; yang pertama berhasil dipakai. */
+async function findServer(input) {
+  const list = candidates(input);
+  if (!list.length) return { ok: false, error: 'Alamat tidak valid. Contoh: musik.kampus.ac.id, http://192.168.1.10:3000 atau https://musik.kampus.ac.id' };
+  let last = null;
+  const errs = [];
+  for (const o of list) {
+    const r = await checkServer(o);
+    if (r.ok) return r;
+    last = r; errs.push(`${o} → ${r.error}`);
+  }
+  return list.length > 1 ? { ...last, error: errs.join('\n') } : last;
 }
 
 /* ---------------- Jendela ---------------- */
@@ -66,7 +148,8 @@ let status = { has: false, playing: false, title: '', artist: '' };
 const isInternal = (url) => {
   try {
     if (url.startsWith('file://')) return true;
-    return cfg.server && new URL(url).origin === cfg.server;
+    // Bandingkan host saja: server yang dialihkan http→https tetap dianggap server yang sama
+    return Boolean(cfg.server) && new URL(url).host === new URL(cfg.server).host;
   } catch { return false; }
 };
 const safeExternal = (url) => { try { const p = new URL(url).protocol; if (p === 'http:' || p === 'https:' || p === 'mailto:') shell.openExternal(url); } catch { /* abaikan */ } };
@@ -75,17 +158,18 @@ function showSetup(message) {
   if (!win) return;
   win.loadFile(page('setup.html'), { query: { server: cfg.server || '', msg: message || '' } });
 }
-function showOffline() {
+function showOffline(why) {
   if (!win) return;
-  win.loadFile(page('offline.html'), { query: { server: cfg.server } });
+  win.loadFile(page('offline.html'), { query: { server: cfg.server, why: why || '' } });
 }
+let loadSeq = 0;
+/** Langsung memuat server di jendela (tidak lagi "dicek dulu" lewat Node): kegagalan ditangani did-fail-load. */
 async function openApp() {
   if (!win) return;
   if (!cfg.server) return showSetup();
-  const r = await checkServer(cfg.server);
-  if (!win) return;
-  if (r.ok) win.loadURL(cfg.server);
-  else showOffline();
+  const my = ++loadSeq;
+  log('openApp', cfg.server);
+  try { await win.loadURL(cfg.server); } catch (e) { if (my === loadSeq) log('loadURL gagal', String((e && e.message) || e)); }
 }
 
 function createWindow() {
@@ -125,10 +209,21 @@ function createWindow() {
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, url) => { if (!isInternal(url)) { e.preventDefault(); safeExternal(url); } });
-  win.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
+  win.webContents.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
     if (!isMainFrame || code === -3 /* dibatalkan */ || url.startsWith('file://')) return;
-    showOffline();
+    log('did-fail-load', code, desc, url);
+    showOffline(explainNetError(desc));
   });
+  // Stabilitas: bila proses halaman mati/macet, muat ulang otomatis (maks. 3 kali berturut-turut)
+  let crashes = 0;
+  win.webContents.on('render-process-gone', (_e, d) => {
+    log('render-process-gone', d);
+    if (d.reason === 'clean-exit' || d.reason === 'killed') return;
+    if (++crashes <= 3) setTimeout(() => { if (win && !win.isDestroyed()) openApp(); }, 1000);
+    else showOffline('Halaman berhenti bekerja berulang kali. Coba mulai ulang aplikasi.');
+  });
+  win.webContents.on('did-finish-load', () => { if (isInternal(win.webContents.getURL())) crashes = 0; });
+  win.on('unresponsive', () => log('jendela tidak merespons'));
   win.webContents.on('did-finish-load', () => applyThumbar(true));
 
   // Menu klik-kanan: salin / tempel di kolom teks
@@ -149,6 +244,13 @@ function showWindow() {
   win.show(); win.focus();
 }
 
+function resetServer() {
+  if (!cfg.defaultServer) return showSetup();
+  saveCfg({ serverCustom: '', server: cfg.defaultServer });
+  log('alamat dikembalikan ke bawaan', cfg.defaultServer);
+  showWindow(); openApp(); refreshTray();
+}
+
 /* ---------------- Kontrol pemutar (menjalankan tombol yang sama seperti di halaman web) ---------------- */
 function control(act) {
   if (process.env.SW_DEBUG) console.log('[control]', act);
@@ -166,7 +268,7 @@ async function pollStatus() {
   if (!win || win.isDestroyed()) return;
   let s = { has: false, playing: false, title: '', artist: '' };
   try {
-    if (cfg.server && win.webContents.getURL().startsWith(cfg.server)) s = await win.webContents.executeJavaScript(STATUS_JS);
+    if (cfg.server && isInternal(win.webContents.getURL())) s = await win.webContents.executeJavaScript(STATUS_JS);
   } catch { /* halaman sedang dimuat */ }
   const changed = s.playing !== status.playing || s.title !== status.title || s.artist !== status.artist || s.has !== status.has;
   status = s;
@@ -205,7 +307,8 @@ function refreshTray() {
     { type: 'separator' },
     { label: 'Jalankan saat Windows menyala', type: 'checkbox', checked: openAtLogin, click: (i) => { app.setLoginItemSettings({ openAtLogin: i.checked, args: ['--hidden'] }); refreshTray(); } },
     { label: 'Tetap berjalan di tray saat jendela ditutup', type: 'checkbox', checked: cfg.tray, click: (i) => { saveCfg({ tray: i.checked }); refreshTray(); } },
-    { label: 'Ganti alamat server…', click: () => { showWindow(); showSetup(); } },
+    { label: 'Ganti alamat server (admin)…', click: () => { showWindow(); showSetup(); } },
+    { label: 'Kembalikan ke alamat bawaan', enabled: Boolean(cfg.serverCustom && cfg.defaultServer), click: () => { resetServer(); } },
     { type: 'separator' },
     { label: 'Keluar', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -222,7 +325,8 @@ function createTray() {
 function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Berkas', submenu: [
-      { label: 'Ganti alamat server…', click: () => showSetup() },
+      { label: 'Ganti alamat server (admin)…', click: () => showSetup() },
+      { label: 'Kembalikan ke alamat bawaan', click: () => resetServer() },
       { type: 'separator' },
       { label: 'Keluar', accelerator: 'Ctrl+Q', click: () => { quitting = true; app.quit(); } },
     ] },
@@ -243,6 +347,8 @@ function buildMenu() {
       { role: 'toggleDevTools', label: 'Alat pengembang', accelerator: 'Ctrl+Shift+I' },
     ] },
     { label: 'Bantuan', submenu: [
+      { label: 'Buka berkas log (untuk pelaporan masalah)', click: () => { fs.existsSync(logPath()) ? shell.showItemInFolder(logPath()) : shell.openPath(app.getPath('userData')); } },
+      { type: 'separator' },
       { label: 'Tentang SoundWave', click: () => dialog.showMessageBox(win || undefined, { type: 'info', title: 'Tentang SoundWave', message: `SoundWave untuk Windows ${app.getVersion()}`, detail: `Server: ${cfg.server || '(belum diatur)'}\nElectron ${process.versions.electron} · Chromium ${process.versions.chrome}`, buttons: ['Tutup'] }) },
     ] },
   ]));
@@ -272,22 +378,22 @@ function setupSession() {
 
 const fromLocalPage = (e) => { try { return String(e.senderFrame.url).startsWith('file://'); } catch { return false; } };
 function setupIpc() {
-  ipcMain.handle('app:info', () => ({ version: app.getVersion(), server: cfg.server, platform: process.platform }));
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), server: cfg.server, defaultServer: cfg.defaultServer, platform: process.platform }));
   ipcMain.handle('server:save', async (e, url) => {
     if (!fromLocalPage(e)) return { ok: false, error: 'Tidak diizinkan.' };
-    const origin = normalizeServer(url);
-    if (!origin) return { ok: false, error: 'Alamat tidak valid. Contoh: http://192.168.1.10:3000 atau https://musik.kampus.ac.id' };
-    const r = await checkServer(origin);
-    if (!r.ok) return r;
-    saveCfg({ server: origin });
-    setImmediate(() => { if (win) win.loadURL(origin); });
+    const r = await findServer(url);
+    if (!r.ok) return { ok: false, error: r.error };
+    saveCfg({ serverCustom: r.origin === cfg.defaultServer ? '' : r.origin, server: r.origin });
+    log('server diubah', r.origin);
+    refreshTray();
+    setImmediate(() => openApp());
     return { ok: true };
   });
   ipcMain.handle('server:retry', async (e) => {
-    if (!fromLocalPage(e) || !cfg.server) return false;
+    if (!fromLocalPage(e) || !cfg.server) return { ok: false, error: '' };
     const r = await checkServer(cfg.server);
-    if (r.ok && win) setImmediate(() => win && win.loadURL(cfg.server));
-    return r.ok;
+    if (r.ok) { if (r.origin !== cfg.server) saveCfg({ server: r.origin, ...(cfg.serverCustom ? { serverCustom: r.origin } : {}) }); setImmediate(() => openApp()); }
+    return { ok: r.ok, error: r.ok ? '' : r.error };
   });
   ipcMain.handle('server:change', (e) => { if (fromLocalPage(e)) showSetup(); });
 }

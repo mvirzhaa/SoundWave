@@ -6,10 +6,13 @@ import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 import { T } from './i18n';
 
-const KEY_SERVER = 'sw_server';
+// Alamat server dipatenkan (DEFAULT_SERVER) dan tidak ditanyakan ke pengguna. Hanya alamat hasil ubahan admin
+// (tekan lama logo di layar Masuk) yang disimpan. Kunci lama 'sw_server' (v1.3 ke bawah) sengaja diabaikan.
+const KEY_SERVER = 'sw_server_custom';
+const KEY_SERVER_OLD = 'sw_server';
 const KEY_TOKEN = 'sw_token';
 
-export const DEFAULT_SERVER = process.env.EXPO_PUBLIC_API_URL || 'https://vr.ti.fts.uika-bogor.ac.id/soundwave';
+export const DEFAULT_SERVER = (process.env.EXPO_PUBLIC_API_URL || 'https://vr.ti.fts.uika-bogor.ac.id/soundwave').replace(/\/+$/, '');
 
 let server = DEFAULT_SERVER;
 let token: string | null = null;
@@ -65,11 +68,19 @@ export const hasToken = () => Boolean(token);
 export async function loadSession() {
   server = (await SecureStore.getItemAsync(KEY_SERVER)) || DEFAULT_SERVER;
   token = await SecureStore.getItemAsync(KEY_TOKEN);
+  SecureStore.deleteItemAsync(KEY_SERVER_OLD).catch(() => {});
 }
 
+/** Ubah alamat server (khusus admin). Kosong atau sama dengan bawaan → kembali memakai alamat bawaan. */
 export async function setServer(url: string) {
-  server = url.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(server)) server = `http://${server}`;
+  let v = url.trim().replace(/\/+$/, '');
+  if (v && !/^https?:\/\//i.test(v)) v = `https://${v}`;
+  if (!v || v === DEFAULT_SERVER) {
+    server = DEFAULT_SERVER;
+    await SecureStore.deleteItemAsync(KEY_SERVER);
+    return;
+  }
+  server = v;
   await SecureStore.setItemAsync(KEY_SERVER, server);
 }
 

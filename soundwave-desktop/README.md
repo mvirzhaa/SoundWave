@@ -10,18 +10,34 @@ sholat, lirik, pengumuman, dan panel akun. Ditambah fitur khusus Windows:
 - **Tombol di thumbnail taskbar** (⏮ ⏯ ⏭) saat kursor diarahkan ke ikon aplikasi.
 - **Jalankan saat Windows menyala** (opsional, mulai langsung di tray) — dari menu tray.
 - Satu jendela saja; ingat ukuran/posisi jendela; progres & notifikasi unduhan; layar penuh (F11); zoom (Ctrl +/−/0).
-- Bila server tidak terjangkau: halaman "Server tidak terjangkau" yang mencoba tersambung lagi otomatis.
+- Bila server tidak terjangkau: halaman "Server tidak terjangkau" yang menampilkan **penyebabnya** (DNS, port, sertifikat, dst) dan mencoba tersambung lagi otomatis.
 
 ## Memakai
 
 **Cara termudah (tanpa instal):** ekstrak `SoundWave-1.0.0-Windows-x64.zip`, jalankan `SoundWave.exe`.
-Pertama kali dibuka, isi alamat server (mis. `http://192.168.1.10:3000` atau `https://musik.kampus.ac.id`),
-lalu masuk dengan akun SoundWave Anda seperti di web.
+Aplikasi langsung membuka server yang sudah dipatenkan (`https://vr.ti.fts.uika-bogor.ac.id/soundwave`); pengguna
+hanya perlu masuk dengan akun SoundWave seperti di web — tidak ada pertanyaan alamat server.
+
+**Admin dapat mengganti alamat** tanpa membuat ulang aplikasi: edit `resources\defaults.json` di folder aplikasi
+(`{ "server": "https://…" }`), atau per komputer lewat menu *Berkas → Ganti alamat server (admin)…* (tekan `Alt`) /
+menu tray; *Kembalikan ke alamat bawaan* membatalkannya. Prioritas: `--server=…` › variabel `SOUNDWAVE_SERVER` ›
+ubahan lewat menu › `resources\defaults.json`. Alamat boleh memuat sub-jalur (`/soundwave`).
 
 **Installer / portable:** lihat "Membuat installer" di bawah.
 
 > Server harus berjalan (lihat README server). Aplikasi desktop tidak memuat server di dalamnya; ia hanya
 > klien, jadi pustaka & playlist selalu sama dengan di web dan HP.
+
+## Bila tidak bisa sampai ke halaman login (v1.0.1)
+
+- Isi alamat **tanpa** `http://`/`https://` boleh (mis. `musik.kampus.ac.id`): aplikasi mencoba `https://` dulu lalu `http://`,
+  dan memakai alamat akhir setelah pengalihan (redirect) — alamat yang disimpan selalu yang benar-benar dipakai server.
+- Pemeriksaan server kini memakai jaringan Chromium (proxy sistem, sertifikat Windows, User-Agent browser). Versi 1.0.0
+  memakai `fetch` bawaan Node, yang ditolak **403 oleh Cloudflare/WAF/nginx-waf** walaupun server terbuka normal di
+  browser, sehingga aplikasi berhenti di layar alamat server.
+- Halaman dimuat langsung (tidak lagi "dicek dulu"); galat tampil dengan penjelasan + kode (mis. `ERR_CERT_AUTHORITY_INVALID`).
+- Halaman yang crash/macet dimuat ulang otomatis (maks. 3×).
+- Berkas log: menu **Bantuan → Buka berkas log** (`%APPDATA%\SoundWave\soundwave-desktop.log`) — kirim isinya bila masih bermasalah.
 
 ## Pintasan keyboard / otomasi
 
@@ -42,8 +58,8 @@ lalu masuk dengan akun SoundWave Anda seperti di web.
 Tanpa mesin Windows: unggah folder ini ke GitHub dan jalankan workflow **Build Windows** (`.github/workflows/windows.yml`);
 hasilnya diunduh dari *Artifacts*.
 
-**Alamat server bawaan untuk instalasi massal:** isi `defaults.json` (`{ "server": "https://musik.kampus.ac.id" }`)
-sebelum membuat installer — pengguna tidak perlu mengetik alamat. Pengaturan pengguna tersimpan di
+**Alamat server bawaan:** `defaults.json` (sudah berisi `https://vr.ti.fts.uika-bogor.ac.id/soundwave`) ikut dipasang
+sebagai `resources\defaults.json` sehingga bisa diedit admin setelah instalasi. Pengaturan pengguna tersimpan di
 `%APPDATA%\SoundWave\config.json`.
 
 ## Keterbatasan yang perlu diketahui
@@ -54,8 +70,8 @@ sebelum membuat installer — pengguna tidak perlu mengetik alamat. Pengaturan p
   *Jadwal Sholat*.
 - **Menghubungkan Google Drive**: halaman login Google dibuka di browser bawaan Windows (demi keamanan Google).
   Setelah selesai, kembali ke SoundWave dan muat ulang (`F5`).
-- Server dengan sertifikat HTTPS tidak tepercaya (self-signed) ditolak; gunakan HTTP di jaringan lokal atau
-  sertifikat yang valid.
+- Server dengan sertifikat HTTPS tidak tepercaya (self-signed) ditolak dengan pesan yang jelas; gunakan HTTP di
+  jaringan lokal atau sertifikat yang valid.
 - Seperti versi web, aplikasi ini membutuhkan koneksi ke server (tidak ada mode offline). Mode offline hanya ada di
   aplikasi HP.
 - Hak cipta: unduh & putar hanya konten yang Anda berhak memakainya.

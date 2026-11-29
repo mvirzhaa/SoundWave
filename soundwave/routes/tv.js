@@ -4,10 +4,12 @@ const express = require('express');
 const A = require('../lib/auth');
 const TV = require('../lib/tv');
 const P = require('../lib/prefs');
+const RELAY = require('../lib/tvrelay');
 
 const r = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const auth = A.requireAuth();
+const authMedia = A.requireAuth({ media: true });
 
 /** GET /api/tv?negara=ID&kategori=news&q=&offset=0   (negara kosong = semua negara) */
 r.get('/', auth, wrap(async (req, res) => {
@@ -23,8 +25,11 @@ r.get('/', auth, wrap(async (req, res) => {
 /** Daftar negara & kategori (dengan jumlah saluran) */
 r.get('/meta', auth, wrap(async (req, res) => {
   res.setHeader('Cache-Control', 'private, max-age=600');
-  res.json(await TV.meta());
+  res.json({ ...(await TV.meta()), relay: RELAY.ENABLED });
 }));
+
+/** Relay siaran http:// (dan daftar putar HLS-nya) agar bisa diputar di halaman https. Lihat lib/tvrelay.js */
+r.get('/relay', authMedia, wrap(async (req, res) => { await RELAY.relay(req, res); }));
 
 /** Saluran pilihan: siaran resmi (YouTube Live) & saluran yang ditambahkan admin */
 r.get('/pilihan', auth, (req, res) => res.json({ items: TV.pilihan() }));
@@ -60,6 +65,7 @@ r.get('/m3u/:id/saluran', auth, wrap(async (req, res) => {
 }));
 
 r.use((err, req, res, next) => {
+  if (err instanceof RELAY.RelayError) return res.status(err.status).json({ error: err.message, code: err.code });
   if (err instanceof TV.TvError) return res.status(err.status).json({ error: err.message, code: err.code });
   next(err);
 });

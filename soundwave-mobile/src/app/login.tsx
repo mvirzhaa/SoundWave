@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../lib/auth';
-import { getServer, loadSession, errText } from '../lib/api';
+import { DEFAULT_SERVER, getServer, loadSession, errText } from '../lib/api';
 import { Button } from '../components/Common';
 import { C, themed } from '../lib/theme';
 
@@ -31,7 +31,6 @@ export default function Login() {
       else await register(server, name.trim(), email.trim(), password);
     } catch (e: any) {
       setErr(errText(e));
-      if (e.status === 0) setShowServer(true);
     } finally {
       setBusy(false);
     }
@@ -42,7 +41,9 @@ export default function Login() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled">
           <View style={s.bars}>{BARS.map((h, i) => <View key={i} style={[s.bar, { height: h * 0.8, opacity: 0.55 + (i % 3) * 0.15 }]} />)}</View>
-          <Text style={s.logo}>{T('Sound')}<Text style={{ color: C.accent }}>{T('Wave')}</Text></Text>
+          <Pressable onLongPress={() => setShowServer((v) => !v)} delayLongPress={900}>
+            <Text style={s.logo}>{T('Sound')}<Text style={{ color: C.accent }}>{T('Wave')}</Text></Text>
+          </Pressable>
           <Text style={s.sub}>{T('Masuk dengan akun yang sama seperti di website.')}</Text>
 
           <View style={s.seg}>
@@ -57,12 +58,15 @@ export default function Login() {
           <Field label={T("Email")} value={email} onChange={setEmail} keyboard="email-address" autoComplete="email" />
           <Field label={T("Kata sandi")} value={password} onChange={setPassword} secure autoComplete={mode === 'login' ? 'password' : 'new-password'} onSubmit={submit} />
 
-          <Pressable onPress={() => setShowServer((v) => !v)} style={s.serverToggle}>
-            <Ionicons name="server-outline" size={16} color={C.muted} />
-            <Text style={s.serverText} numberOfLines={1}>Server: {server}</Text>
-            <Ionicons name={showServer ? 'chevron-up' : 'chevron-down'} size={16} color={C.muted} />
-          </Pressable>
-          {showServer ? <Field label={T("Alamat server SoundWave")} value={server} onChange={setServerInput} keyboard="url" placeholder="https://soundwave.uika-bogor.ac.id" /> : null}
+          {showServer ? (
+            <View>
+              <Field label={T("Alamat server SoundWave (admin)")} value={server} onChange={setServerInput} keyboard="url" placeholder={DEFAULT_SERVER} />
+              <Pressable onPress={() => setServerInput(DEFAULT_SERVER)} style={s.serverToggle}>
+                <Ionicons name="refresh-outline" size={16} color={C.muted} />
+                <Text style={s.serverText} numberOfLines={1}>{T('Pakai alamat bawaan')}</Text>
+              </Pressable>
+            </View>
+          ) : null}
 
           {err ? <Text style={s.err}>{err}</Text> : null}
           <Button label={mode === 'login' ? T('Masuk') : T('Buat akun')} onPress={submit} loading={busy} style={{ marginTop: 6 }} />

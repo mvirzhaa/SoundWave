@@ -162,8 +162,17 @@ Menu utama: **Pustaka → Radio → TV → Cari → Akun**. *Jadwal Sholat* kini
 Pemutaran: web memakai hls.js (disajikan dari `/vendor/hls.min.js`, Safari memakai HLS bawaan), HP memakai
 expo-video. Pengaman agar tidak hang: tiap saluran punya hingga 4 sumber cadangan yang dicoba otomatis bila
 15 detik tidak ada gambar; buffering > 20 detik saat menonton → sambung ulang; pindah saluran membatalkan
-pemuatan sebelumnya; musik SoundWave dijeda saat TV mulai (dan sebaliknya). Di halaman **https**, browser
-memblokir siaran **http** — kanal seperti itu ditandai "http" dan tetap bisa diputar di aplikasi HP.
+pemuatan sebelumnya; musik SoundWave dijeda saat TV mulai (dan sebaliknya).
+
+**Siaran http di halaman https (relay TV, v17).** Browser memblokir siaran `http://` di halaman `https://`
+(*mixed content*). Karena itu server meneruskan siaran tersebut lewat `GET /api/tv/relay?u=<alamat>` (login
+diperlukan): daftar putar HLS (`.m3u8`) ditulis ulang di server sehingga potongan video, kunci, dan sub-daftar
+juga lewat relay yang sama — pemutar web memakainya otomatis hanya untuk stream http di halaman https. Pengaman:
+hanya alamat publik (jaringan lokal/loopback/metadata cloud ditolak, termasuk setelah redirect), hanya isi
+video/audio/HLS, daftar putar maks. 2 MB, dan koneksi serentak dibatasi `TV_RELAY_MAX` (default 40). Matikan
+dengan `TV_RELAY=0` (kanal http kembali ditandai "http" dan hanya jalan di aplikasi HP). Konsekuensi: lalu lintas
+siaran http itu melewati bandwidth server Anda. Relay hanya meneruskan siaran yang memang terbuka untuk publik;
+tidak membuka siaran berbayar/DRM.
 
 Ketersediaan siaran bergantung pada penyiar: sebagian dibatasi wilayah (label *Geo*) atau tidak 24 jam. Hak
 siar tetap milik penyiar; SoundWave hanya memutar siaran yang disediakan gratis untuk publik, siaran resmi di
@@ -343,6 +352,7 @@ POST/PUT/PATCH/DELETE) atau `Authorization: Bearer <token>` (mobile). Streaming/
 | GET | `/api/radio?q=101.1&negara=ID` | cari stasiun (q kosong = populer; negara kosong = semua) |
 | GET · PUT · DELETE | `/api/radio/favorit` · `/favorit/:uuid` | favorit radio |
 | GET | `/api/radio/stream/:uuid` | proxy stream http (media token boleh) |
+| GET | `/api/tv/relay?u=` | relay siaran TV http (+ tulis ulang HLS) untuk halaman https (media token boleh) |
 | GET | `/api/library/playlists/quran?qari=05&semua=0` | playlist Hapalan Quran |
 | GET | `/api/quran/surat` · `/surat/:n` · `/hafalan/:n?qari=&ulang=3` | daftar surat · teks + audio · antrean per ayat |
 | GET | `/api/sholat/kota?q=` · `/kota/cocok?subregion=&city=` | cari kabupaten/kota · cocokkan hasil GPS |
