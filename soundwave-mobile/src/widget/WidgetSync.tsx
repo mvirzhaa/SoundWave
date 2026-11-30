@@ -13,7 +13,7 @@ import { useOnline } from '../lib/net';
 import { isOffline } from '../lib/offline';
 import { usePlayer } from '../lib/player';
 import type { Track } from '../lib/types';
-import { setWidgetControls, type WidgetCommand } from './bridge';
+import { setWidgetControls, type WidgetCommand, type WidgetTarget } from './bridge';
 import { clearState, EMPTY, writeState, type WState } from './state';
 
 const SORT_KEY = 'sw-lib-sort'; // sama dengan urutan yang dipilih di Pustaka
@@ -59,7 +59,7 @@ export function WidgetSync() {
       login: Boolean(userRef.current),
       title: p.current?.title || '',
       artist: p.current?.artist || '',
-      playing: p.playing,
+      playing: p.playingNow(),
       shuffle: p.shuffle,
       hasQueue: p.queue.length > 0 && !p.current?.radio,
       online: onlineRef.current,
@@ -71,13 +71,18 @@ export function WidgetSync() {
   // Daftarkan kontrol untuk widget (stabil; selalu membaca nilai terbaru lewat ref)
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const run = (cmd: WidgetCommand, id?: string) => {
+    const run = (cmd: WidgetCommand, id?: string, to?: WidgetTarget) => {
       const p = pRef.current;
       const list = listNow();
       const start = (i: number | null, shuffle?: boolean) => { if (list.length) p.playList(list, i, { source: 'Widget', ...(shuffle !== undefined ? { shuffle } : {}) }); };
       const active = p.queue.length > 0 && !p.current?.radio;
       switch (cmd) {
-        case 'toggle': return active ? p.toggle() : start(0);
+        case 'toggle':
+          if (!active) return to === 'pause' ? undefined : start(0);
+          // Ikuti ikon yang dilihat pengguna: "Jeda" selalu menjeda (walau lagu masih memuat), "Putar" selalu melanjutkan.
+          if (to === 'pause') return p.pause();
+          if (to === 'play') return p.resume();
+          return p.toggle();
         case 'next': return active ? p.next() : start(0);
         case 'prev': return active ? p.prev() : start(list.length ? list.length - 1 : 0);
         case 'shuffle': return active ? p.setShuffle(!p.shuffle) : start(null, true);
@@ -99,7 +104,7 @@ export function WidgetSync() {
       if (my !== seq.current) return;
       if (!userRef.current) clearState(); else writeState(stateNow());
       try { const { updateWidgets } = await import('./update'); await updateWidgets(); } catch { /* widget tidak tersedia */ }
-    }, 350);
+    }, 120);
     return () => clearTimeout(h);
   }, [user, lib.tracks, lib.localTracks, lib.offlineVersion, online, trackId, player.playing, player.shuffle, player.queue.length]); // eslint-disable-line react-hooks/exhaustive-deps
 

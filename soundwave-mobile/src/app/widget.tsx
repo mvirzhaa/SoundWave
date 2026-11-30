@@ -10,7 +10,7 @@ import { getWidgetControls, type WidgetCommand } from '../widget/bridge';
 import { C } from '../lib/theme';
 
 export default function WidgetEntry() {
-  const { cmd, id } = useLocalSearchParams<{ cmd?: string; id?: string }>();
+  const { cmd, id, to } = useLocalSearchParams<{ cmd?: string; id?: string; to?: string }>();
   const lib = useLibrary();
   const done = useRef(false);
   const ready = lib.tracks !== null || lib.localTracks.length > 0;
@@ -21,13 +21,13 @@ export default function WidgetEntry() {
     const go = () => {
       if (done.current) return;
       done.current = true;
-      if (cmd) getWidgetControls()?.run(cmd as WidgetCommand, id);
+      if (cmd) getWidgetControls()?.run(cmd as WidgetCommand, id, to === 'play' || to === 'pause' ? to : undefined);
       router.replace('/');
     };
     if (ready) { const h = setTimeout(go, 150); return () => clearTimeout(h); } // beri waktu WidgetSync membaca pustaka
     const h = setTimeout(go, 7000); // pustaka tak kunjung siap (mis. offline tanpa unduhan) → tetap tutup layar ini
     return () => clearTimeout(h);
-  }, [cmd, id, ready]);
+  }, [cmd, id, to, ready]);
 
   return <View style={{ flex: 1, backgroundColor: C.bg, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={C.accent} /></View>;
 }

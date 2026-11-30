@@ -20,6 +20,8 @@ type PlayerCtx = {
   index: number;
   current: Track | null;
   playing: boolean;
+  /** Status memutar terkini (sinkron, tanpa menunggu render) — dibaca widget layar utama. */
+  playingNow: () => boolean;
   buffering: boolean;
   shuffle: boolean;
   repeat: Repeat;
@@ -80,7 +82,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const [queue, setQueue] = useState<Track[]>([]);
   const [index, setIndex] = useState(-1);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlayingState] = useState(false);
+  // Salinan sinkron dari status "sedang memutar" untuk widget layar utama (state React baru terbaca setelah render).
+  const playingRef = useRef(false);
+  const setPlaying = (v: boolean) => { playingRef.current = v; setPlayingState(v); };
   const [buffering, setBuffering] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -166,7 +171,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       if ((st as any).error && !errored.current) { errored.current = true; setTimeout(() => handleErrorRef.current(), 0); return; }
       if (wasPlaying.current && !st.playing && !st.isBuffering && Date.now() - userPausedAt.current > 2500) watchInterruption(p);
       wasPlaying.current = !!st.playing;
-      if (AppState.currentState !== 'active') { // latar belakang: cukup lacak lagu aktif (layar kunci)
+      if (AppState.currentState !== 'active') { // latar belakang: lacak lagu aktif (layar kunci) + status putar/jeda (widget)
+        if (st.playing !== playingRef.current && !(st.isBuffering && playingRef.current)) setPlaying(!!st.playing);
         if (st.currentIndex !== indexRef.current && st.currentIndex >= 0) onTrack(st.currentIndex);
         return;
       }
@@ -486,9 +492,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     setIndex(-1);
   };
 
+  const playingNow = useCallback(() => playingRef.current, []);
   const current = queue[index] || null;
   const value = useMemo(() => ({
-    queue, index, current, playing, buffering, shuffle, repeat, source, notice,
+    queue, index, current, playing, playingNow, buffering, shuffle, repeat, source, notice,
     playList, toggle, pause, resume, next, prev, seek, jumpTo, removeAt, playNext, addToQueue, setShuffle, cycleRepeat, setRepeatMode, stop,
   }), [queue, index, current, playing, buffering, shuffle, repeat, source, notice]); // eslint-disable-line react-hooks/exhaustive-deps
   const progress = useMemo(() => ({ position, duration }), [position, duration]);

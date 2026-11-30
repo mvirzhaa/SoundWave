@@ -13,6 +13,19 @@ menggantinya: tekan lama logo SoundWave di layar Masuk → isi alamat (atau "Pak
 pernah disimpan versi sebelumnya diabaikan satu kali agar semua HP pindah ke alamat bawaan. Sub-jalur (`/soundwave`)
 didukung: semua permintaan memakai `alamat-server + /api/...`.
 
+## v19 — widget responsif & ikon putar/jeda akurat (1.4.1)
+
+- **Penyebab ikon salah:** saat aplikasi di latar belakang (Anda di layar utama), status putar/jeda dari pemutar tidak
+  lagi dibaca, sehingga widget menampilkan ikon lama. Kini status tetap diperbarui di latar belakang dan widget membaca
+  salinan sinkron (`playingNow()`), bukan state React yang baru berubah setelah render.
+- **Penyebab ketukan "kadang tidak jalan":** tombol tengah dulu berupa "balik status" berdasar status native; saat lagu
+  streaming masih memuat (status native belum "memutar") ketukan Jeda malah memanggil play. Sekarang tombol membawa
+  tujuan sesuai ikon yang terlihat (`to: play|pause`): ikon Jeda → selalu menjeda, ikon Putar → selalu melanjutkan.
+- Setelah ketukan, handler menunggu status berubah (maks. ±1 dtk) lalu menggambar ulang widget langsung; jeda gabung
+  pembaruan WidgetSync dipersingkat 350 → 120 ms.
+- Catatan: di HP dengan penghemat daya agresif (mis. Vivo) izinkan SoundWave "Aktivitas latar belakang tinggi"/"Tanpa
+  batasan baterai" agar JS tetap hidup saat layar utama.
+
 ## v17 — lanjut otomatis setelah audio aplikasi lain & pratinjau widget
 
 - **Musik lanjut sendiri setelah Instagram/Facebook/YouTube selesai.** Android mengirim "kehilangan fokus audio permanen"

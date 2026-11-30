@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { FlexWidget, ListWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
-import { widgetLink, type WidgetCommand } from './bridge';
+import { widgetLink, type WidgetCommand, type WidgetTarget } from './bridge';
 import type { WState } from './state';
 
 const BG = '#0b1030';
@@ -26,10 +26,10 @@ const ICON = {
 };
 
 /** Aksi klik: saat aplikasi berjalan → perintah ke pemutar; saat belum berjalan → buka aplikasi lewat deep link. */
-function act(warm: boolean, cmd: WidgetCommand, id?: string) {
+function act(warm: boolean, cmd: WidgetCommand, id?: string, to?: WidgetTarget) {
   return warm
-    ? { clickAction: 'CMD', clickActionData: { cmd, ...(id ? { id } : {}) } }
-    : { clickAction: 'OPEN_URI', clickActionData: { uri: widgetLink(cmd, id) } };
+    ? { clickAction: 'CMD', clickActionData: { cmd, ...(id ? { id } : {}), ...(to ? { to } : {}) } }
+    : { clickAction: 'OPEN_URI', clickActionData: { uri: widgetLink(cmd, id, to) } };
 }
 
 function Btn({ path, color = TEXT, size = 22, box = 38, fill, label, ...click }: { path: string; color?: string; size?: number; box?: number; fill?: string; label: string; clickAction?: string; clickActionData?: Record<string, unknown> }) {
@@ -50,7 +50,7 @@ function Controls({ s, warm, compact }: { s: WState; warm: boolean; compact: boo
     <FlexWidget style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: compact ? 'wrap_content' : 'match_parent' }}>
       <Btn path={ICON.shuffle} color={warm && s.shuffle ? ACCENT : MUTED} size={20} label="Acak" {...act(warm, 'shuffle')} />
       <Btn path={ICON.prev} label="Lagu sebelumnya" {...act(warm, 'prev')} />
-      <Btn path={playing ? ICON.pause : ICON.play} color="#ffffff" size={26} box={46} fill={ACCENT} label={playing ? 'Jeda' : 'Putar'} {...act(warm, 'toggle')} />
+      <Btn path={playing ? ICON.pause : ICON.play} color="#ffffff" size={26} box={46} fill={ACCENT} label={playing ? 'Jeda' : 'Putar'} {...act(warm, 'toggle', undefined, playing ? 'pause' : 'play')} />
       <Btn path={ICON.next} label="Lagu berikutnya" {...act(warm, 'next')} />
       <Btn path={ICON.search} color={MUTED} size={20} label="Cari lagu" clickAction="OPEN_URI" clickActionData={{ uri: widgetLink('search') }} />
     </FlexWidget>
