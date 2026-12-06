@@ -58,7 +58,7 @@ apiRouter.use(rateLimit({
   windowMs: 60 * 1000, limit: Number(process.env.RATE_LIMIT_PER_MIN || 600), standardHeaders: 'draft-7', legacyHeaders: false,
   keyGenerator: rateKey,
   // Streaming (Range request lagu/radio) tidak dihitung: satu lagu bisa memicu banyak permintaan potongan
-  skip: (req) => /^\/(library\/stream|radio\/stream|sholat\/adzan\/)/.test(req.path),
+  skip: (req) => /^\/(library\/stream|radio\/stream|tv\/relay|sholat\/adzan\/)/.test(req.path),
   message: { error: 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.', code: 'RATE_LIMITED' },
 }));
 
@@ -66,6 +66,7 @@ apiRouter.use('/auth', require('./routes/auth'));
 apiRouter.use('/drive', require('./routes/drive'));
 apiRouter.use('/library', require('./routes/library'));
 apiRouter.use('/voice', require('./routes/voice'));
+apiRouter.use('/recognize', require('./routes/recognize'));
 apiRouter.use('/lyrics', require('./routes/lyrics'));
 apiRouter.use('/sholat', require('./routes/sholat'));
 apiRouter.use('/quran', require('./routes/quran'));

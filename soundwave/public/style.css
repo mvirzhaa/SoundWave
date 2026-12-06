@@ -914,3 +914,12 @@ body.tv-open { overflow: hidden; }
 .jump-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 body.has-selbar .jump { bottom: calc(var(--mini-h) + 40px); }
 @media (max-width: 720px) { .jump { right: 14px; bottom: calc(var(--nav-h) + var(--mini-h) + 28px + env(safe-area-inset-bottom)); } }
+
+/* Kenali lagu (tombol mikrofon di kolom Cari) */
+.listen-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.listen-btn:hover, .listen-btn:focus-visible { background: var(--surface-2); color: var(--accent); }
+.listen-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.listen-bar { width: min(260px, 80%); height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.listen-bar i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .2s linear; }
+.listen-note { margin: 0; color: var(--muted); font-size: 13px; max-width: 320px; }
+.voice.listen .btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }

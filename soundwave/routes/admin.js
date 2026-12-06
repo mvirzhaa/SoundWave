@@ -7,6 +7,7 @@ const A = require('../lib/auth');
 const ADM = require('../lib/admin');
 const Adzan = require('../lib/adzan');
 const settings = require('../lib/appsettings');
+const Recognize = require('../lib/recognize');
 const Ann = require('../lib/announce');
 const Lyr = require('../lib/lyrics');
 const Y = require('../lib/ytdlp');
@@ -116,6 +117,13 @@ r.patch('/users/:id', admin, (req, res) => {
   setDisabled.run(req.body.aktif ? 0 : 1, req.body.aktif ? 0 : 1, id);
   if (!req.body.aktif) dropTokensOf.run(id);
   res.json({ ok: true, aktif: req.body.aktif });
+});
+
+/* ---------- Kenali lagu (Shazam-like) ---------- */
+r.get('/recognize', admin, (req, res) => res.json(Recognize.status()));
+r.put('/recognize', admin, (req, res) => {
+  if (typeof req.body?.aktif === 'boolean') settings.set('recognize.enabled', req.body.aktif);
+  res.json(Recognize.status());
 });
 
 /* ---------- Suara adzan global ---------- */

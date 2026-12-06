@@ -13,6 +13,17 @@ menggantinya: tekan lama logo SoundWave di layar Masuk → isi alamat (atau "Pak
 pernah disimpan versi sebelumnya diabaikan satu kali agar semua HP pindah ke alamat bawaan. Sub-jalur (`/soundwave`)
 didukung: semua permintaan memakai `alamat-server + /api/...`.
 
+## v20 — Kenali lagu (1.5.0)
+
+- Tombol **mikrofon** di kolom Cari (tab Cari) dan di **widget** (Kontrol 4×1 + daftar). Merekam ±10 detik, mengirim ke
+  server (`/api/recognize`), lalu judul "Artis - Judul" masuk ke kolom cari YouTube dan langsung dicari.
+- Widget tidak bisa merekam sendiri (Android melarang mikrofon dari widget): ketukan membuka aplikasi ke Cari dan langsung
+  mendengarkan (`soundwave://widget?cmd=listen` → `/search?kenali=…`).
+- v21 (1.5.1): pengenal bawaan server kini **SongRec** (open source; AudD/ACRCloud hanya cadangan opsional) — lihat README server,
+  termasuk peringatan bahwa akses Shazam-nya tidak resmi.
+- Izin mikrofon sudah ada (plugin `expo-audio`); aplikasi minta izin saat pertama kali. Server perlu SongRec terpasang
+  atau kunci AudD/ACRCloud (lihat README server). **Perlu build APK baru** (widget & layar baru).
+
 ## v19 — widget responsif & ikon putar/jeda akurat (1.4.1)
 
 - **Penyebab ikon salah:** saat aplikasi di latar belakang (Anda di layar utama), status putar/jeda dari pemutar tidak

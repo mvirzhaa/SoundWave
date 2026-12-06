@@ -13,6 +13,7 @@ soundwave/
 │   ├── drive.js              # OAuth Google per pengguna, atur/buat folder
 │   ├── library.js            # lagu dari Drive, streaming (Range), favorit, terakhir diputar, playlist
 │   ├── voice.js              # POST /api/voice — eksekusi perintah suara
+│   ├── recognize.js          # POST /api/recognize — kenali lagu dari rekaman suara
 │   └── media.js              # cari YouTube, konversi, unduh, simpan ke Drive
 ├── lib/
 │   ├── db.js                 # SQLite bawaan Node (node:sqlite)
@@ -140,6 +141,43 @@ jaringan privat ditolak, dan jumlah stream serentak dibatasi `RADIO_MAX_STREAMS`
   berlisensi bebas tersedia mis. di Wikimedia Commons (Category:Adhan). Tanpa file itu, pengguna tetap bisa
   memilih lagu/file adzan dari pustakanya sendiri.
 - Teks Al-Qur'an, terjemahan, dan audio murottal dari **equran.id** (API v2), di-cache di server.
+
+## Kenali lagu dari suara sekitar (v20–v21)
+
+Tombol **mikrofon** di kolom Cari (web, aplikasi Windows, aplikasi HP) dan di **widget** HP. Ditekan → merekam ±10 detik
+→ bila lagu dikenali, "Artis - Judul" langsung masuk ke kolom cari YouTube dan dicari, tinggal diputar/diunduh.
+
+**Cara kerja**
+1. Klien merekam ±10 detik lewat mikrofon (web: `MediaRecorder` tanpa peredam derau; HP: `expo-audio`). Musik SoundWave
+   dijeda dulu agar tidak ikut terekam, lalu dilanjutkan.
+2. Rekaman dikirim ke `POST /api/recognize` (harus login). Server mengubahnya ke WAV mono 16 kHz (ffmpeg, file sementara
+   langsung dihapus).
+3. **SongRec** (program open source GPLv3, github.com/marin-m/SongRec) membuat *sidik jari audio* — puncak-puncak
+   frekuensi pada spektrogram, tahan derau — lalu mengirim **sidik jari itu saja** (bukan rekamannya) ke basis data
+   Shazam dan menerima judul/artis/album.
+4. Server membalas `{ found, title, artist, album, query }`; klien mengisi kolom cari dengan `query` dan mencari di YouTube.
+
+**Penyedia & cadangan** (`lib/recognize.js`): SongRec → ACRCloud → AudD (otomatis; paksa dengan `RECOGNIZE_PROVIDER`).
+Bila SongRec gagal karena layanan tidak terjangkau / diblokir / dibatasi, server memakai penyedia berbayar yang kuncinya
+terisi sebagai cadangan. "Tidak dikenali" bukan kegagalan, jadi tidak memicu cadangan (agar kuota berbayar tidak terbuang).
+
+**⚠ Penting tentang SongRec**: ia memakai akses Shazam yang **tidak resmi** (bukan API publik berlisensi). Gratis dan
+tanpa kunci, tetapi Shazam dapat mengubah/membatasi/memblokirnya kapan saja, terutama dari IP server (pusat data) dengan
+banyak permintaan — gejalanya "Layanan pengenal lagu tidak terjangkau". Untuk keandalan, isi salah satu penyedia
+berbayar sebagai cadangan, dan periksa syarat layanan Shazam sebelum dipakai luas. Batas bawaan 500 permintaan/hari
+(`RECOGNIZE_DAILY_CAP`) juga menjaga agar tidak memicu pemblokiran.
+
+**Pemasangan SongRec**
+- **Docker** (`Dockerfile`): terpasang otomatis (dibangun dari sumbernya di tahap pertama, tanpa GUI).
+- **Ubuntu/Debian tanpa Docker**: `sudo apt install libasound2-dev libpipewire-0.3-dev libsoup-3.0-dev libclang-dev clang pkg-config`,
+  lalu `cargo install songrec --version 0.8.4 --locked --no-default-features` (butuh Rust ≥ 1.92) dan set
+  `SONGREC_PATH` bila tidak ada di `PATH`. Cek: `songrec --version`.
+- **Server Windows**: SongRec CLI belum praktis; pakai Docker/WSL, atau isi `AUDD_API_TOKEN` / kunci ACRCloud.
+
+**Privasi & batas**: rekaman tidak disimpan SoundWave. Pengguna diberi tahu sebelum pertama kali merekam. Batas: 8× per
+akun per 5 menit, 500× per hari total (`RECOGNIZE_PER_USER`, `RECOGNIZE_DAILY_CAP`), rekaman maks. 3 MB. Admin dapat
+menyalakan/mematikan di **panel admin → Ringkasan → Kenali lagu**. Lagu yang tidak ada di basis data (rekaman live,
+remix langka, suara bicara) tidak akan dikenali.
 
 ## TV (menu setelah Radio)
 
@@ -344,6 +382,8 @@ POST/PUT/PATCH/DELETE) atau `Authorization: Bearer <token>` (mobile). Streaming/
 | POST · DELETE · PUT | `/api/library/playlists/:id/items` · `/items/:itemId` · `/order` | tambah · hapus · urutkan |
 | PUT/DELETE | `/api/library/favorites/:fileId` | favorit |
 | POST | `/api/voice` `{text}` | perintah suara |
+| GET | `/api/recognize/status` | apakah fitur kenali lagu siap |
+| POST | `/api/recognize` (body = rekaman audio) | kenali lagu → `{found,title,artist,album,query}` |
 | GET | `/api/lyrics?title=&artist=&duration=&ytId=` | lirik tersinkron (LRCLIB → subtitle YouTube) |
 | PUT / DELETE | `/api/drive/link` `{folder}` | mode link folder (tanpa login Google, hanya baca) |
 | GET · POST | `/api/pengumuman` · `/api/pengumuman/dibaca` `{ids}` | pengumuman pengguna · tandai dibaca |

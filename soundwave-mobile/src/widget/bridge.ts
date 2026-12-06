@@ -19,5 +19,5 @@ export const setWidgetControls = (c: WidgetControls | null) => { controls = c; }
 export const getWidgetControls = () => controls;
 
 /** Alamat deep link untuk membuka aplikasi sambil menjalankan perintah (dipakai saat aplikasi belum berjalan). */
-export const widgetLink = (cmd: WidgetCommand | 'search', id?: string, to?: WidgetTarget) =>
+export const widgetLink = (cmd: WidgetCommand | 'search' | 'listen', id?: string, to?: WidgetTarget) =>
   `soundwave://widget?cmd=${cmd}${id ? `&id=${encodeURIComponent(id)}` : ''}${to ? `&to=${to}` : ''}`;

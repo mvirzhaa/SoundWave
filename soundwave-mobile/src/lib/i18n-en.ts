@@ -1,5 +1,16 @@
 /** Kamus bahasa Inggris: kunci = teks asli bahasa Indonesia (lihat lib/i18n.ts). */
 export const EN: Record<string, string> = {
+  "Kenali lagu": "Identify song",
+  "Kenali lagu dari suara sekitar": "Identify a song playing nearby",
+  "Mengenali lagu butuh internet. Sambungkan HP ke internet lalu coba lagi.": "Identifying a song needs internet. Connect your phone and try again.",
+  "Dekatkan HP ke sumber musik. Rekaman ±10 detik dikirim ke server SoundWave untuk dikenali lewat layanan pengenal lagu (Shazam/AudD/ACRCloud) dan tidak disimpan.": "Hold your phone near the music. A ~10 second recording is sent to the SoundWave server and identified through a song-recognition service (Shazam/AudD/ACRCloud); it is not stored.",
+  "Meminta izin mikrofon…": "Asking for microphone permission…",
+  "Mendengarkan… {n} dtk": "Listening… {n}s",
+  "Mengenali lagu…": "Identifying song…",
+  "Lagu belum dikenali. Dekatkan HP ke sumber musik lalu coba lagi.": "Song not recognised. Hold your phone closer to the music and try again.",
+  "Gagal mengenali lagu. Coba lagi.": "Couldn't identify the song. Try again.",
+  "Mikrofon tidak bisa dipakai.": "The microphone can't be used.",
+  "Izin mikrofon ditolak. Izinkan mikrofon untuk SoundWave di pengaturan HP.": "Microphone permission denied. Allow the microphone for SoundWave in phone settings.",
   "tersimpan di server SoundWave": "saved on the SoundWave server",
   "Gagal memuat playlist.": "Couldn't load playlists.",
   "Terakhir Diputar": "Recently Played",

@@ -109,8 +109,33 @@ async function ringkasan(page) {
       h('div.status-line', {}, h(`span.dot.${s.adzan?.subuh ? 'ok' : 'warn'}`), h('span', { text: s.adzan?.subuh ? `Subuh: ${s.adzan.nama?.subuh}` : 'Subuh memakai suara umum' })),
       h('div.status-line', {}, h(`span.dot.${s.adzan?.paksa ? 'ok' : 'warn'}`), h('span', { text: s.adzan?.paksa ? 'Dipakai di semua akun (pilihan pengguna diabaikan)' : 'Bawaan — pengguna boleh memilih suara sendiri' })),
       h('a.btn', { href: '#adzan', text: 'Atur suara adzan' })),
+    recognizeCard(),
     ytdlpCard());
   } catch (e) { if (page.lastChild) page.lastChild.textContent = e.message; }
+}
+
+/** Kenali lagu (tombol mikrofon di Cari): status penyedia + tombol nyala/mati. Kunci API diisi lewat .env server. */
+function recognizeCard() {
+  const dot = h('span.dot.warn');
+  const txt = h('span', { text: 'Memeriksa…' });
+  const hint = h('p.muted');
+  const btn = h('button.btn', { type: 'button', text: '…', disabled: true });
+  let st = null;
+  const show = (d) => {
+    st = d;
+    dot.className = `dot ${d.siap ? 'ok' : 'warn'}`;
+    const nama = { songrec: 'SongRec (Shazam, akses tidak resmi)', acrcloud: 'ACRCloud', audd: 'AudD' };
+    txt.textContent = !d.penyedia ? 'Belum ada pengenal lagu (SongRec belum terpasang / belum ada kunci)' : d.aktif ? `Aktif — ${nama[d.penyedia]}${d.cadangan?.length ? ` · cadangan: ${d.cadangan.map((x) => nama[x].split(' ')[0]).join(', ')}` : ''}` : 'Dimatikan admin';
+    hint.textContent = d.penyedia ? 'Rekaman ±10 detik dikenali di server; hanya sidik jari audio (SongRec) atau rekaman (AudD/ACRCloud) dikirim ke layanan luar. SoundWave tidak menyimpannya.'
+      : 'Pasang program songrec di server (otomatis di Docker), atau isi AUDD_API_TOKEN / ACRCLOUD_* di file .env lalu jalankan ulang.';
+    btn.disabled = false; btn.textContent = d.aktif ? 'Matikan fitur' : 'Nyalakan fitur';
+  };
+  api('/recognize').then(show).catch((e) => { txt.textContent = e.message; });
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try { show(await api('/recognize', { method: 'PUT', body: { aktif: !st.aktif } })); } catch (e) { toast(e.message, { type: 'error' }); btn.disabled = false; }
+  });
+  return h('div.panel-card', {}, h('h3', { text: 'Kenali lagu (tombol mikrofon di Cari)' }), h('div.status-line', {}, dot, txt), hint, btn);
 }
 
 /** Mesin unduh YouTube: versi + tombol perbarui. YouTube sering mengubah sistemnya; bila unduhan MP3/MP4

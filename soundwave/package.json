@@ -1,6 +1,6 @@
 {
   "name": "soundwave",
-  "version": "2.0.0",
+  "version": "2.1.1",
   "description": "SoundWave — cari & putar YouTube, unduh MP3/MP4, simpan ke Google Drive per pengguna, pustaka & playlist, perintah suara",
   "main": "server.js",
   "scripts": {

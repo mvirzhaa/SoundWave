@@ -2,6 +2,7 @@
 import { h, icon, I, fmtDur, fmtSize, debounce, fillBars, toast, clearable } from '../ui.js';
 import { get, post, api, apiUrl } from '../api.js';
 import { store, emit, on, driveReady, driveWritable, invalidateTracks } from '../store.js';
+import { listenButton } from '../recognize.js';
 
 let config = { mp3: [128, 192, 256, 320], mp4: [360, 480, 720, 1080] };
 get('/api/config').then((c) => { config = c; }).catch(() => {});
@@ -26,7 +27,9 @@ export function renderSearch(view, params) {
   fillBars(bars);
 
   const form = h('form.search', { role: 'search', autocomplete: 'off' },
-    h('div.search-box', {}, icon(['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'm20 20-3.5-3.5'], 'search-ico'), clearable(input), submit), list);
+    h('div.search-box', {}, icon(['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', 'm20 20-3.5-3.5'], 'search-ico'), clearable(input),
+      // Kenali lagu dari suara sekitar → judulnya masuk ke kolom cari lalu langsung dicari di YouTube
+      listenButton((q) => { input.value = q; go(q); }, { toast }), submit), list);
 
   view.append(
     h('section.hero', {},

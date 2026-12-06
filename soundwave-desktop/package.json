@@ -1,7 +1,7 @@
 {
   "name": "soundwave-desktop",
   "productName": "SoundWave",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "SoundWave untuk Windows — pemutar musik, radio, TV, Quran, dan unduhan MP3/MP4 dengan fitur yang sama seperti versi web.",
   "main": "main.js",
   "author": "UIKA Bogor",

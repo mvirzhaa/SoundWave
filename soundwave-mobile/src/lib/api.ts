@@ -3,6 +3,7 @@
  * Token sesi disimpan di SecureStore; dikirim sebagai "Authorization: Bearer".
  */
 import * as SecureStore from 'expo-secure-store';
+import { File } from 'expo-file-system';
 import { AppState } from 'react-native';
 import { T } from './i18n';
 
@@ -131,6 +132,29 @@ export const patch = <T = any>(p: string, body: unknown = {}) => api<T>(p, { met
 export const del = <T = any>(p: string, body?: unknown) => api<T>(p, { method: 'DELETE', body });
 
 /** Token pendek untuk URL streaming/unduh (dipakai pemutar & unduhan offline). */
+/** Unggah file (isi biner apa adanya) ke server dan baca balasan JSON — dipakai Kenali lagu. */
+export async function uploadFile<T = any>(path: string, uri: string, mime: string, timeoutMs = 45000): Promise<T> {
+  const file = new File(uri);
+  const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': mime };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res: { body: string; status: number };
+  try {
+    res = await Promise.race([
+      file.upload(server + path, { httpMethod: 'POST', headers, mimeType: mime }),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs)),
+    ]);
+  } catch {
+    markOnline(false);
+    throw new ApiError(T(OFFLINE_MSG), 0, 'OFFLINE');
+  }
+  markOnline(true);
+  let data: any = {};
+  try { data = JSON.parse(res.body || '{}'); } catch { /* balasan bukan JSON */ }
+  if (res.status === 401 && (data.code === 'UNAUTHENTICATED' || data.code === 'ACCOUNT_DISABLED')) onUnauthorized?.();
+  if (res.status < 200 || res.status >= 300) throw new ApiError(data.error || `Kesalahan ${res.status}`, res.status, data.code);
+  return data as T;
+}
+
 export async function mediaToken(): Promise<string> {
   if (media && media.exp > Date.now()) return media.token;
   const r = await get<{ token: string; expiresIn: number }>('/api/auth/media-token');

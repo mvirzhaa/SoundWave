@@ -4,7 +4,7 @@ import { T } from '../../lib/i18n';
 import { ActivityIndicator, FlatList, Keyboard, Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { embedUrl, get, jobFileUrl, post, errText, isOnline } from '../../lib/api';
@@ -16,6 +16,7 @@ import { useLibrary } from '../../lib/library';
 import { usePlayer } from '../../lib/player';
 import { useUi } from '../../lib/ui';
 import { Button, Chip } from '../../components/Common';
+import { ListenSong } from '../../components/ListenSong';
 import { C, fmtDur, fmtSize, themed } from '../../lib/theme';
 import type { Job, SearchResult } from '../../lib/types';
 
@@ -35,6 +36,12 @@ export default function SearchScreen() {
   const abort = useRef<AbortController | null>(null);
   /** Kata kunci yang sudah dicari — saran tidak dimunculkan lagi untuk kata ini (agar tidak menutupi hasil). */
   const searched = useRef('');
+
+  // Kenali lagu dari suara sekitar → judulnya masuk kolom cari lalu langsung dicari. Juga dibuka dari widget (?kenali=…)
+  const { kenali } = useLocalSearchParams<{ kenali?: string }>();
+  const [listening, setListening] = useState(false);
+  useEffect(() => { if (kenali) setListening(true); }, [kenali]);
+  const onSong = (hit: { query: string }) => { setListening(false); search(hit.query); };
 
   const closeSugg = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -78,7 +85,12 @@ export default function SearchScreen() {
         <TextInput style={s.input} value={q} onChangeText={setQ} placeholder={T("Judul lagu, artis, atau link YouTube")}
           placeholderTextColor={C.muted} returnKeyType="search" onSubmitEditing={() => search(q)} autoCorrect={false} />
         {q ? <Pressable onPress={() => { searched.current = ''; setQ(''); closeSugg(); }} hitSlop={8}><Ionicons name="close-circle" size={20} color={C.muted} /></Pressable> : null}
+        <Pressable onPress={() => { Keyboard.dismiss(); if (!isOnline()) { setErr(T('Mengenali lagu butuh internet. Sambungkan HP ke internet lalu coba lagi.')); return; } setListening(true); }}
+          hitSlop={8} accessibilityRole="button" accessibilityLabel={T('Kenali lagu dari suara sekitar')}>
+          <Ionicons name="mic-outline" size={22} color={C.accent} />
+        </Pressable>
       </View>
+      <ListenSong visible={listening} onClose={() => setListening(false)} onFound={onSong} />
 
       {sugg.length ? (
         <View style={s.sugg}>

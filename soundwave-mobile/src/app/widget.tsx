@@ -17,6 +17,7 @@ export default function WidgetEntry() {
 
   useEffect(() => {
     if (done.current) return;
+    if (cmd === 'listen') { done.current = true; router.replace({ pathname: '/search', params: { kenali: String(Date.now()) } }); return; }
     if (cmd === 'search') { done.current = true; router.replace({ pathname: '/', params: { cari: String(Date.now()) } }); return; }
     const go = () => {
       if (done.current) return;

@@ -9,6 +9,7 @@ sholat, lirik, pengumuman, dan panel akun. Ditambah fitur khusus Windows:
   musik tetap diputar. Pilih **Keluar** dari menu tray untuk benar-benar menutup.
 - **Tombol di thumbnail taskbar** (⏮ ⏯ ⏭) saat kursor diarahkan ke ikon aplikasi.
 - **Jalankan saat Windows menyala** (opsional, mulai langsung di tray) — dari menu tray.
+- **Kenali lagu**: tombol mikrofon di kolom Cari memakai mikrofon Windows (izin `media` sudah diizinkan untuk server SoundWave sendiri). Bila tidak merekam, cek Windows Pengaturan → Privasi → Mikrofon → izinkan aplikasi desktop.
 - Satu jendela saja; ingat ukuran/posisi jendela; progres & notifikasi unduhan; layar penuh (F11); zoom (Ctrl +/−/0).
 - Bila server tidak terjangkau: halaman "Server tidak terjangkau" yang menampilkan **penyebabnya** (DNS, port, sertifikat, dst) dan mencoba tersambung lagi otomatis.
 

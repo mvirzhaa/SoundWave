@@ -3,7 +3,7 @@
     "name": "SoundWave",
     "slug": "soundwave",
     "scheme": "soundwave",
-    "version": "1.4.1",
+    "version": "1.5.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
